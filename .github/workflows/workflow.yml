@@ -1,0 +1,31 @@
+name: Build Windows app
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix: {os: [windows-2022, windows-2025]}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Unpack source
+        run: Expand-Archive USCE-Source.zip -DestinationPath . -Force
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: "25"}
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q tests
+      - run: pyinstaller --noconfirm --windowed --onefile --name USCE --add-data "ghidra;ghidra" run.py
+      - run: |
+          $i = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $i)) { choco install innosetup -y }
+          & $i installer.iss
+      - run: ./tests/win_e2e.ps1
+        env: {GH_TOKEN: "${{ github.token }}"}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: USCE-Windows-${{ matrix.os }}
+          path: |
+            dist/USCE.exe
+            Output/USCE-Setup.exe
